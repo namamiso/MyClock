@@ -1,5 +1,6 @@
 package org.fossify.clock.dialogs
 
+import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.graphics.drawable.Drawable
 import android.media.AudioManager
@@ -17,9 +18,14 @@ import org.fossify.clock.extensions.config
 import org.fossify.clock.extensions.dbHelper
 import org.fossify.clock.extensions.getFormattedTime
 import org.fossify.clock.extensions.handleFullScreenNotificationsPermission
+import org.fossify.clock.extensions.isBitSet
 import org.fossify.clock.extensions.rotateWeekdays
 import org.fossify.clock.helpers.PICK_AUDIO_FILE_INTENT_ID
+import org.fossify.clock.helpers.RING_MODE_FULL_SCREEN
+import org.fossify.clock.helpers.RING_MODE_NOTIFICATION
+import org.fossify.clock.helpers.formatDateKey
 import org.fossify.clock.helpers.getCurrentDayMinutes
+import org.fossify.clock.helpers.parseDateKey
 import org.fossify.clock.helpers.updateNonRecurringAlarmDay
 import org.fossify.clock.models.Alarm
 import org.fossify.commons.dialogs.ConfirmationDialog
@@ -28,6 +34,7 @@ import org.fossify.commons.extensions.addBit
 import org.fossify.commons.extensions.applyColorFilter
 import org.fossify.commons.extensions.beVisibleIf
 import org.fossify.commons.extensions.getAlertDialogBuilder
+import org.fossify.commons.extensions.getDatePickerDialogTheme
 import org.fossify.commons.extensions.getDefaultAlarmSound
 import org.fossify.commons.extensions.getProperBackgroundColor
 import org.fossify.commons.extensions.getProperTextColor
@@ -38,6 +45,7 @@ import org.fossify.commons.extensions.setupDialogStuff
 import org.fossify.commons.extensions.toast
 import org.fossify.commons.extensions.value
 import org.fossify.commons.models.AlarmSound
+import java.util.Calendar
 
 class EditAlarmDialog(
     val activity: SimpleActivity,
@@ -47,6 +55,7 @@ class EditAlarmDialog(
 ) {
     private val binding = DialogEditAlarmBinding.inflate(activity.layoutInflater)
     private val textColor = activity.getProperTextColor()
+    private val dayViews = ArrayList<Pair<Int, TextView>>()
 
     init {
         restoreLastAlarm()
@@ -130,14 +139,14 @@ class EditAlarmDialog(
                 ) as TextView
                 day.text = dayLetters[it]
 
-                val isDayChecked = alarm.isRecurring() && alarm.days and bitmask != 0
-                day.background = getProperDayDrawable(isDayChecked)
-
-                day.setTextColor(if (isDayChecked) root.context.getProperBackgroundColor() else textColor)
+                dayViews.add(bitmask to day)
                 day.setOnClickListener {
-                    if (!alarm.isRecurring()) {
+                    // Weekdays replace any other kind of repetition.
+                    if (!alarm.isWeekly()) {
                         alarm.days = 0
                     }
+                    alarm.date = ""
+                    alarm.monthDays = 0
 
                     val selectDay = alarm.days and bitmask == 0
                     if (selectDay) {
@@ -145,13 +154,43 @@ class EditAlarmDialog(
                     } else {
                         alarm.days = alarm.days.removeBit(bitmask)
                     }
-                    day.background = getProperDayDrawable(selectDay)
-                    day.setTextColor(if (selectDay) root.context.getProperBackgroundColor() else textColor)
-                    checkDaylessAlarm()
+                    updateRepetitionViews()
                 }
 
                 editAlarmDaysHolder.addView(day)
             }
+
+            editAlarmMonthDays.setOnClickListener { pickMonthDays() }
+            editAlarmDate.setOnClickListener {
+                pickDate(alarm.date) {
+                    alarm.date = it
+                    if (it.isNotEmpty()) {
+                        alarm.days = 0
+                        alarm.monthDays = 0
+                    }
+                    updateRepetitionViews()
+                }
+            }
+            editAlarmStartDate.setOnClickListener {
+                pickDate(alarm.startDate) {
+                    alarm.startDate = it
+                    updateRepetitionViews()
+                }
+            }
+            editAlarmEndDate.setOnClickListener {
+                pickDate(alarm.endDate) {
+                    alarm.endDate = it
+                    updateRepetitionViews()
+                }
+            }
+
+            editAlarmAutoReenable.isChecked = alarm.autoReenable
+            editAlarmAutoReenable.setOnCheckedChangeListener { _, isChecked -> alarm.autoReenable = isChecked }
+            editAlarmNotificationOnly.isChecked = alarm.ringMode == RING_MODE_NOTIFICATION
+            editAlarmNotificationOnly.setOnCheckedChangeListener { _, isChecked ->
+                alarm.ringMode = if (isChecked) RING_MODE_NOTIFICATION else RING_MODE_FULL_SCREEN
+            }
+            updateRepetitionViews()
         }
 
         activity.getAlertDialogBuilder()
@@ -179,7 +218,14 @@ class EditAlarmDialog(
 
                         alarm.label = binding.editAlarm.value
                         alarm.isEnabled = true
+                        alarm.skipUntil = 0
                         alarm.oneShot = false
+                        if (!alarm.isRecurring()) {
+                            // These only make sense for alarms that repeat.
+                            alarm.startDate = ""
+                            alarm.endDate = ""
+                            alarm.autoReenable = false
+                        }
 
                         var alarmId = alarm.id
                         activity.handleFullScreenNotificationsPermission { granted ->
@@ -246,7 +292,92 @@ class EditAlarmDialog(
 
             binding.editAlarmDaylessLabel.text = "(${activity.getString(textId)})"
         }
-        binding.editAlarmDaylessLabel.beVisibleIf(!alarm.isRecurring())
+        binding.editAlarmDaylessLabel.beVisibleIf(!alarm.isRecurring() && !alarm.isDated())
+    }
+
+    /** Redraws everything that says when the alarm repeats, after any of it changed. */
+    private fun updateRepetitionViews() {
+        dayViews.forEach { (bitmask, day) ->
+            val isDayChecked = alarm.isWeekly() && alarm.days and bitmask != 0
+            day.background = getProperDayDrawable(isDayChecked)
+            day.setTextColor(if (isDayChecked) activity.getProperBackgroundColor() else textColor)
+        }
+
+        binding.apply {
+            editAlarmMonthDays.text = if (alarm.isMonthly()) {
+                activity.getString(R.string.alarm_monthly, getMonthDaysString(alarm.monthDays))
+            } else {
+                activity.getString(R.string.alarm_monthly_none)
+            }
+
+            editAlarmDate.text = if (alarm.isDated()) {
+                activity.getString(R.string.alarm_on_date, alarm.date)
+            } else {
+                activity.getString(R.string.alarm_on_date_none)
+            }
+
+            editAlarmStartDate.text = if (alarm.startDate.isNotEmpty()) {
+                activity.getString(R.string.alarm_starts, alarm.startDate)
+            } else {
+                activity.getString(R.string.alarm_starts_none)
+            }
+
+            editAlarmEndDate.text = if (alarm.endDate.isNotEmpty()) {
+                activity.getString(R.string.alarm_ends, alarm.endDate)
+            } else {
+                activity.getString(R.string.alarm_ends_none)
+            }
+
+            val isRecurring = alarm.isRecurring()
+            editAlarmStartDate.beVisibleIf(isRecurring)
+            editAlarmEndDate.beVisibleIf(isRecurring)
+            editAlarmAutoReenable.beVisibleIf(isRecurring)
+        }
+
+        checkDaylessAlarm()
+    }
+
+    private fun pickMonthDays() {
+        val days = (1..MAX_MONTH_DAY).toList()
+        val checked = BooleanArray(days.size) { alarm.isMonthly() && alarm.monthDays.isBitSet(it) }
+        activity.getAlertDialogBuilder()
+            .setTitle(R.string.alarm_pick_month_days)
+            .setMultiChoiceItems(days.map { it.toString() }.toTypedArray(), checked) { _, index, isChecked ->
+                checked[index] = isChecked
+            }
+            .setPositiveButton(org.fossify.commons.R.string.ok) { _, _ ->
+                val monthDays = checked.foldIndexed(0) { index, bits, isChecked ->
+                    if (isChecked) bits or (1 shl index) else bits
+                }
+                alarm.monthDays = monthDays
+                if (monthDays != 0) {
+                    // Days of the month replace any other kind of repetition.
+                    alarm.days = 0
+                    alarm.date = ""
+                }
+                updateRepetitionViews()
+            }
+            .setNegativeButton(org.fossify.commons.R.string.cancel, null)
+            .show()
+    }
+
+    /** Shows a date picker; [onPicked] receives "yyyy-MM-dd", or "" when the date was cleared. */
+    private fun pickDate(current: String, onPicked: (String) -> Unit) {
+        val calendar = Calendar.getInstance()
+        parseDateKey(current)?.let { calendar.set(it / 10000, it / 100 % 100 - 1, it % 100) }
+        DatePickerDialog(
+            activity,
+            activity.getDatePickerDialogTheme(),
+            { _, year, month, day -> onPicked(formatDateKey(year, month + 1, day)) },
+            calendar.get(Calendar.YEAR),
+            calendar.get(Calendar.MONTH),
+            calendar.get(Calendar.DAY_OF_MONTH)
+        ).apply {
+            setButton(DatePickerDialog.BUTTON_NEUTRAL, activity.getString(R.string.alarm_clear)) { _, _ ->
+                onPicked("")
+            }
+            show()
+        }
     }
 
     private fun getProperDayDrawable(selected: Boolean): Drawable {
@@ -259,6 +390,15 @@ class EditAlarmDialog(
         val drawable = activity.resources.getDrawable(drawableId)
         drawable.applyColorFilter(textColor)
         return drawable
+    }
+
+    companion object {
+        private const val MAX_MONTH_DAY = 31
+
+        /** Bit (day - 1) for each day -> "1, 15". */
+        fun getMonthDaysString(monthDays: Int): String {
+            return (1..MAX_MONTH_DAY).filter { monthDays.isBitSet(it - 1) }.joinToString()
+        }
     }
 
     fun updateSelectedAlarmSound(alarmSound: AlarmSound) {

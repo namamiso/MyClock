@@ -1,5 +1,9 @@
 package org.fossify.clock.activities
 
+import org.fossify.commons.extensions.setupDialogStuff
+import org.fossify.commons.extensions.getAlertDialogBuilder
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -94,6 +98,7 @@ class SettingsActivity : SimpleActivity() {
         setupCustomizeWidgetColors()
         setupExportData()
         setupImportData()
+        setupExternalSecret()
         updateTextColors(binding.settingsHolder)
 
         arrayOf(
@@ -101,7 +106,8 @@ class SettingsActivity : SimpleActivity() {
             binding.settingsGeneralSettingsLabel,
             binding.settingsAlarmTabLabel,
             binding.settingsTimerTabLabel,
-            binding.settingsMigratingLabel
+            binding.settingsMigratingLabel,
+            binding.settingsExternalLabel
         ).forEach {
             it.setTextColor(getProperPrimaryColor())
         }
@@ -290,6 +296,43 @@ class SettingsActivity : SimpleActivity() {
                 startActivity(this)
             }
         }
+    }
+
+    private fun setupExternalSecret() {
+        updateExternalSecretText()
+        binding.settingsExternalSecretHolder.setOnClickListener {
+            val input = EditText(this).apply {
+                setText(config.externalCommandSecret)
+                setSingleLine()
+                hint = getString(R.string.settings_external_secret_hint)
+            }
+
+            val padding = resources.getDimensionPixelSize(org.fossify.commons.R.dimen.activity_margin)
+            val holder = FrameLayout(this).apply {
+                setPadding(padding, padding, padding, 0)
+                addView(input)
+            }
+
+            getAlertDialogBuilder()
+                .setPositiveButton(org.fossify.commons.R.string.ok) { _, _ ->
+                    config.externalCommandSecret = input.text.toString().trim()
+                    updateExternalSecretText()
+                }
+                .setNegativeButton(org.fossify.commons.R.string.cancel, null)
+                .apply {
+                    setupDialogStuff(holder, this, R.string.settings_external_secret)
+                }
+        }
+    }
+
+    private fun updateExternalSecretText() {
+        binding.settingsExternalSecret.text = getString(
+            if (config.externalCommandSecret.isEmpty()) {
+                R.string.settings_external_secret_off
+            } else {
+                R.string.settings_external_secret_on
+            }
+        )
     }
 
     private fun setupExportData() {

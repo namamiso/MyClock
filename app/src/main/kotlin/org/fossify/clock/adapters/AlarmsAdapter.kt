@@ -13,6 +13,8 @@ import org.fossify.clock.databinding.ItemAlarmBinding
 import org.fossify.clock.extensions.config
 import org.fossify.clock.extensions.dbHelper
 import org.fossify.clock.extensions.getFormattedTime
+import org.fossify.clock.dialogs.EditAlarmDialog
+import org.fossify.clock.helpers.getTimeOfNextAlarm
 import org.fossify.clock.helpers.updateNonRecurringAlarmDay
 import org.fossify.clock.interfaces.ToggleAlarmInterface
 import org.fossify.clock.models.Alarm
@@ -30,6 +32,8 @@ import org.fossify.commons.interfaces.ItemTouchHelperContract
 import org.fossify.commons.interfaces.StartReorderDragListener
 import org.fossify.commons.views.MyRecyclerView
 import org.greenrobot.eventbus.EventBus
+import java.text.DateFormat
+import java.util.Date
 
 class AlarmsAdapter(
     activity: SimpleActivity,
@@ -158,7 +162,11 @@ class AlarmsAdapter(
             alarmLabel.setTextColor(textColor)
             alarmLabel.beVisibleIf(alarm.label.isNotEmpty())
 
-            alarmSwitch.isChecked = alarm.isEnabled
+            alarmSource.text = activity.getString(R.string.alarm_from_source, alarm.source)
+            alarmSource.setTextColor(textColor)
+            alarmSource.beVisibleIf(alarm.source.isNotEmpty())
+
+            alarmSwitch.isChecked = alarm.isActive()
             alarmSwitch.setColors(textColor, properPrimaryColor, backgroundColor)
             alarmSwitch.setOnClickListener {
                 toggleAlarm(binding = this, alarm = alarm)
@@ -198,13 +206,33 @@ class AlarmsAdapter(
     private fun getAlarmSelectedDaysString(
         alarm: Alarm, isEnabled: Boolean = alarm.isEnabled,
     ): String {
+        if (alarm.isDated()) {
+            return if (isEnabled) alarm.date else "${alarm.date} (${resources.getString(R.string.not_scheduled)})"
+        }
+
         if (alarm.isRecurring()) {
-            return if (alarm.days == EVERY_DAY_BIT) {
-                activity.getString(org.fossify.commons.R.string.every_day)
-            } else {
+            val repetition = when {
+                alarm.isMonthly() -> activity.getString(
+                    R.string.alarm_monthly, EditAlarmDialog.getMonthDaysString(alarm.monthDays)
+                )
+
+                alarm.days == EVERY_DAY_BIT -> activity.getString(org.fossify.commons.R.string.every_day)
                 // TODO: This does not respect config.firstDayOfWeek
-                activity.getSelectedDaysString(alarm.days)
+                else -> activity.getSelectedDaysString(alarm.days)
             }
+
+            val state = when {
+                !alarm.isEnabled -> null
+                getTimeOfNextAlarm(alarm.copy(skipUntil = 0)) == null -> activity.getString(R.string.alarm_ended)
+                alarm.isSkipping() -> activity.getString(
+                    R.string.alarm_skipping_until,
+                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(alarm.skipUntil))
+                )
+
+                else -> null
+            }
+
+            return if (state == null) repetition else "$repetition ($state)"
         }
 
         return when {

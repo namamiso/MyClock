@@ -52,5 +52,25 @@
     <string name="alarm_timed_out">タイムアウトしたアラーム</string>
     <string name="settings_import_data">アラームとタイマーをインポートする</string>
     <string name="settings_export_data">アラームとタイマーをエクスポートする</string>
+    <string name="settings_external_apps">ほかのアプリ</string>
+    <string name="settings_external_secret">自動化アプリ用の合言葉</string>
+    <string name="settings_external_secret_hint">空にすると、すべての依頼を断ります</string>
+    <string name="settings_external_secret_off">未設定: Tasker などからの依頼は断ります</string>
+    <string name="settings_external_secret_on">設定済み: この合言葉を送るアプリは、アラームの一覧・追加・変更・削除ができます</string>
+    <string name="alarm_monthly">毎月: %s</string>
+    <string name="alarm_monthly_none">毎月: 指定なし</string>
+    <string name="alarm_on_date">日付を指定: %s</string>
+    <string name="alarm_on_date_none">日付を指定: なし</string>
+    <string name="alarm_starts">開始日: %s</string>
+    <string name="alarm_starts_none">開始日: なし</string>
+    <string name="alarm_ends">終了日(その日は含まない): %s</string>
+    <string name="alarm_ends_none">終了日: なし</string>
+    <string name="alarm_auto_reenable">オフにしても次の日にオンへ戻す</string>
+    <string name="alarm_notification_only">通知だけで知らせる(全画面にしない)</string>
+    <string name="alarm_clear">クリア</string>
+    <string name="alarm_pick_month_days">毎月鳴らす日</string>
+    <string name="alarm_from_source">%s から</string>
+    <string name="alarm_skipping_until">%s までオフ</string>
+    <string name="alarm_ended">終了しました</string>
     <string name="alarm_reminder_channel">アラームのお知らせ(通知のみ)</string>
 </resources>

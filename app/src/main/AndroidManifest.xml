@@ -2,6 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Only apps signed with the same key as this one (morrowa) can hold this. -->
+    <permission
+        android:name="${applicationId}.permission.MANAGE_ALARMS"
+        android:protectionLevel="signature" />
+
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -165,6 +170,21 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Used to notify the user that stopwatch is running" />
         </service>
+
+        <provider
+            android:name=".providers.AlarmsProvider"
+            android:authorities="${applicationId}.alarms"
+            android:exported="true"
+            android:permission="${applicationId}.permission.MANAGE_ALARMS" />
+
+        <!-- Open to every app on purpose (Tasker); each command is checked against the user's passphrase. -->
+        <receiver
+            android:name=".receivers.ExternalCommandReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="app.morrowa.clock.action.ALARM_COMMAND" />
+            </intent-filter>
+        </receiver>
 
         <receiver android:name=".receivers.AlarmReceiver" />
 

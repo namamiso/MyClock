@@ -136,6 +136,7 @@ class IntentHandlerActivity : SimpleActivity() {
                 existingAlarm.isEnabled = true
                 startAlarm(existingAlarm)
                 finish()
+                return
             }
         }
 

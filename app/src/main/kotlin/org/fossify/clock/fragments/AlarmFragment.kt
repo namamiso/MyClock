@@ -104,7 +104,8 @@ class AlarmFragment : Fragment(), ToggleAlarmInterface {
                 SORT_BY_ALARM_TIME -> newAlarms.sortBy { it.timeInMinutes }
                 SORT_BY_DATE_CREATED -> newAlarms.sortBy { it.id }
                 SORT_BY_DATE_AND_TIME -> newAlarms.sortWith(compareBy<Alarm> {
-                    safeContext.firstDayOrder(it.days)
+                    // Alarms without weekdays (monthly, dated) go after the weekday ones.
+                    if (it.isDated() || it.isMonthly()) Int.MAX_VALUE else safeContext.firstDayOrder(it.days)
                 }.thenBy {
                     it.timeInMinutes
                 })
@@ -177,10 +178,22 @@ class AlarmFragment : Fragment(), ToggleAlarmInterface {
     override fun alarmToggled(id: Int, isEnabled: Boolean) {
         (activity as SimpleActivity).handleFullScreenNotificationsPermission { granted ->
             if (granted) {
+                val toggled = alarms.firstOrNull { it.id == id }
+                if (!isEnabled && toggled != null && toggled.isRecurring() && toggled.autoReenable) {
+                    // "Off" only lasts for the rest of today: the alarm stays enabled and
+                    // skips until midnight. The controller refreshes the list when done.
+                    requireContext().alarmController.skipUntil(id)
+                    (activity as? MainActivity)?.updateClockTabAlarm()
+                    return@handleFullScreenNotificationsPermission
+                }
+
                 if (requireContext().dbHelper.updateAlarmEnabledState(id, isEnabled)) {
-                    val alarm = alarms.firstOrNull { it.id == id }
+                    val alarm = toggled
                         ?: return@handleFullScreenNotificationsPermission
                     alarm.isEnabled = isEnabled
+                    if (isEnabled) {
+                        alarm.skipUntil = 0
+                    }
                     checkAlarmState(alarm)
                     if (!alarm.isEnabled && alarm.oneShot) {
                         requireContext().dbHelper.deleteAlarms(arrayListOf(alarm))

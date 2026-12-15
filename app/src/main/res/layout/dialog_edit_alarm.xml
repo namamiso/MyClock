@@ -43,11 +43,72 @@
             android:layout_marginBottom="@dimen/medium_margin"
             android:orientation="horizontal" />
 
+        <LinearLayout
+            android:id="@+id/edit_alarm_repeat_holder"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_below="@+id/edit_alarm_days_holder"
+            android:orientation="vertical">
+
+            <org.fossify.commons.views.MyTextView
+                android:id="@+id/edit_alarm_month_days"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackground"
+                android:paddingHorizontal="@dimen/activity_margin"
+                android:paddingVertical="@dimen/normal_margin"
+                android:textSize="@dimen/bigger_text_size"
+                tools:text="Monthly: 1, 15" />
+            <org.fossify.commons.views.MyTextView
+                android:id="@+id/edit_alarm_date"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackground"
+                android:paddingHorizontal="@dimen/activity_margin"
+                android:paddingVertical="@dimen/normal_margin"
+                android:textSize="@dimen/bigger_text_size"
+                tools:text="On a date: 2026-12-24" />
+            <org.fossify.commons.views.MyTextView
+                android:id="@+id/edit_alarm_start_date"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackground"
+                android:paddingHorizontal="@dimen/activity_margin"
+                android:paddingVertical="@dimen/normal_margin"
+                android:textSize="@dimen/bigger_text_size"
+                tools:text="Starts: 2026-12-01" />
+            <org.fossify.commons.views.MyTextView
+                android:id="@+id/edit_alarm_end_date"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackground"
+                android:paddingHorizontal="@dimen/activity_margin"
+                android:paddingVertical="@dimen/normal_margin"
+                android:textSize="@dimen/bigger_text_size"
+                tools:text="Ends before: 2027-01-01" />
+            <org.fossify.commons.views.MyAppCompatCheckbox
+                android:id="@+id/edit_alarm_auto_reenable"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/activity_margin"
+                android:layoutDirection="rtl"
+                android:paddingVertical="@dimen/medium_margin"
+                android:text="@string/alarm_auto_reenable" />
+            <org.fossify.commons.views.MyAppCompatCheckbox
+                android:id="@+id/edit_alarm_notification_only"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/activity_margin"
+                android:layoutDirection="rtl"
+                android:paddingVertical="@dimen/medium_margin"
+                android:text="@string/alarm_notification_only" />
+        </LinearLayout>
+
         <RelativeLayout
             android:id="@+id/edit_alarm_vibrate_holder"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_below="@+id/edit_alarm_days_holder"
+            android:layout_below="@+id/edit_alarm_repeat_holder"
             android:background="?attr/selectableItemBackground"
             android:paddingStart="@dimen/activity_margin"
             android:paddingTop="@dimen/medium_margin"

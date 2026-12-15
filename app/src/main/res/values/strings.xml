@@ -58,6 +58,26 @@
     <string name="settings_export_data">Export alarms and timers</string>
 
     <!-- MyClock -->
+    <string name="settings_external_apps">Other apps</string>
+    <string name="settings_external_secret">Passphrase for automation apps</string>
+    <string name="settings_external_secret_hint">Leave empty to refuse all commands</string>
+    <string name="settings_external_secret_off">Not set: commands from apps such as Tasker are refused</string>
+    <string name="settings_external_secret_on">Set: apps that send this passphrase can list, add, change and delete alarms</string>
+    <string name="alarm_monthly">Monthly: %s</string>
+    <string name="alarm_monthly_none">Monthly: not set</string>
+    <string name="alarm_on_date">On a date: %s</string>
+    <string name="alarm_on_date_none">On a date: not set</string>
+    <string name="alarm_starts">Starts: %s</string>
+    <string name="alarm_starts_none">Starts: any time</string>
+    <string name="alarm_ends">Ends before: %s</string>
+    <string name="alarm_ends_none">Ends: never</string>
+    <string name="alarm_auto_reenable">When turned off, turn back on the next day</string>
+    <string name="alarm_notification_only">Notify only (no ringing screen)</string>
+    <string name="alarm_clear">Clear</string>
+    <string name="alarm_pick_month_days">Days of the month</string>
+    <string name="alarm_from_source">From %s</string>
+    <string name="alarm_skipping_until">Off until %s</string>
+    <string name="alarm_ended">Ended</string>
     <string name="alarm_reminder_channel">Alarm reminders (notification only)</string>
 
     <!-- FAQ -->

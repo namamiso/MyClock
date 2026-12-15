@@ -28,6 +28,11 @@ class Config(context: Context) : BaseConfig(context) {
             putStringSet(EDITED_TIME_ZONE_TITLES, editedTimeZoneTitles)
         }
 
+    /** Passphrase other apps must send with alarm commands. Empty = commands are refused. */
+    var externalCommandSecret: String
+        get() = prefs.getString(EXTERNAL_COMMAND_SECRET, "")!!
+        set(externalCommandSecret) = prefs.edit { putString(EXTERNAL_COMMAND_SECRET, externalCommandSecret) }
+
     var timerSeconds: Int
         get() = prefs.getInt(TIMER_SECONDS, 300)
         set(lastTimerSeconds) = prefs.edit { putInt(TIMER_SECONDS, lastTimerSeconds) }
