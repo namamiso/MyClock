@@ -115,7 +115,8 @@ android {
         )
     }
 
-    namespace = project.property("APP_ID").toString()
+    // Kept apart from APP_ID: the code (R, BuildConfig, relative manifest names) lives in org.fossify.clock.
+    namespace = "org.fossify.clock"
 
     lint {
         checkReleaseBuilds = false
