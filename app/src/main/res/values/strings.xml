@@ -57,6 +57,9 @@
     <string name="settings_import_data">Import alarms and timers</string>
     <string name="settings_export_data">Export alarms and timers</string>
 
+    <!-- MyClock -->
+    <string name="alarm_reminder_channel">Alarm reminders (notification only)</string>
+
     <!-- FAQ -->
     <string name="faq_1_title">How can I change lap sorting at the stopwatch tab?</string>
     <string name="faq_1_text">Just click on any of the columns, that will make the laps be sorted by the given column. With additional clicks you can toggle between ascending and descending sorting.</string>

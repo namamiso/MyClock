@@ -11,7 +11,6 @@ import org.fossify.clock.extensions.updateWidgets
 import org.fossify.clock.models.Alarm
 import org.fossify.clock.models.AlarmEvent
 import org.fossify.clock.services.AlarmService
-import org.fossify.commons.extensions.removeBit
 import org.fossify.commons.extensions.showErrorToast
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.greenrobot.eventbus.EventBus
@@ -33,8 +32,10 @@ class AlarmController(
      */
     fun rescheduleEnabledAlarms() {
         db.getEnabledAlarms().forEach {
-            // TODO: Skipped upcoming alarms are being *rescheduled* here.
-            if (!it.isToday() || it.timeInMinutes > getCurrentDayMinutes()) {
+            if (it.isDated() && getTimeOfNextAlarm(it) == null) {
+                // Its day has passed (e.g. the phone was off): it can never ring again.
+                db.updateAlarmEnabledState(it.id, false)
+            } else if (!it.isToday() || it.timeInMinutes > getCurrentDayMinutes()) {
                 scheduleNextOccurrence(it, false)
             }
         }
@@ -66,28 +67,51 @@ class AlarmController(
             val alarm = db.getAlarmWithId(alarmId) ?: return@ensureBackgroundThread
             context.cancelAlarmClock(alarm)
 
-            // Schedule the *next* occurrence based on the original repeating schedule.
             if (alarm.isRecurring()) {
-                // TODO: This is a bit of a hack. Skipped alarms should be tracked properly.
-                val todayBitmask = getTodayBit()
-                if (alarm.days and todayBitmask != 0) {
-                    // If there are other days set, schedule based on those remaining days.
-                    val remainingDays = alarm.days.removeBit(todayBitmask)
-                    if (remainingDays > 0) {
-                        val alarmForScheduling = alarm.copy(days = remainingDays)
-                        scheduleNextAlarm(alarmForScheduling)
-                    } else {
-                        // Today was the ONLY weekday set. Skipping it means no weekdays are left.
-                        // TODO: But does this mean the alarm won't be scheduled for next week?
-                    }
-                } else {
-                    // Not scheduled for today anyway, just reschedule the alarm.
-                    scheduleNextAlarm(alarm)
+                // Remember the skipped occurrence, so that rescheduling (app start, reboot,
+                // time change) does not bring it back.
+                val skipped = getTimeOfNextAlarm(alarm)
+                if (skipped != null) {
+                    alarm.skipUntil = skipped.timeInMillis
+                    db.updateAlarmSkipUntil(alarm.id, alarm.skipUntil)
                 }
+                scheduleNextAlarm(alarm)
             } else {
                 disableOrDeleteOneTimeAlarm(alarm)
             }
 
+            notifyObservers()
+        }
+    }
+
+    /**
+     * Silences a repeating alarm until [untilMillis] (by default the end of today), after which it
+     * rings again on its own. Used for "off for today" and for "already done today" requests.
+     * Passing 0 ends the skipping.
+     */
+    fun skipUntil(alarmId: Int, untilMillis: Long = getEndOfDayMillis()) {
+        ensureBackgroundThread {
+            val alarm = db.getAlarmWithId(alarmId) ?: return@ensureBackgroundThread
+            alarm.skipUntil = untilMillis
+            db.updateAlarmSkipUntil(alarm.id, untilMillis)
+            if (alarm.isEnabled) {
+                scheduleNextAlarm(alarm)
+            }
+            notifyObservers()
+        }
+    }
+
+    /**
+     * Makes the system's schedule match the stored alarm. Call after an alarm was added or changed
+     * from outside the alarm list (content provider, external commands).
+     */
+    fun syncAlarm(alarm: Alarm) {
+        ensureBackgroundThread {
+            if (alarm.isEnabled) {
+                scheduleNextAlarm(alarm)
+            } else {
+                context.cancelAlarmClock(alarm)
+            }
             notifyObservers()
         }
     }
@@ -100,15 +124,23 @@ class AlarmController(
      * @param alarmId The ID of the alarm that was triggered.
      */
     fun onAlarmTriggered(alarmId: Int) {
-        ensureBackgroundThread {
-            // Reschedule the next occurrence right away
-            val alarm = db.getAlarmWithId(alarmId) ?: return@ensureBackgroundThread
-            if (alarm.isRecurring()) {
-                scheduleNextOccurrence(alarm)
-            }
+        val alarm = db.getAlarmWithId(alarmId) ?: return
+
+        // Reschedule the next occurrence right away
+        if (alarm.isRecurring()) {
+            scheduleNextOccurrence(alarm)
         }
 
-        sendIntentToService(AlarmService.ACTION_START_ALARM, alarmId)
+        if (alarm.ringMode == RING_MODE_NOTIFICATION) {
+            // No ringing screen and no service: one notification, and the alarm is done.
+            AlarmNotificationHelper(context).postReminderNotification(alarm)
+            if (!alarm.isRecurring()) {
+                disableOrDeleteOneTimeAlarm(alarm)
+                notifyObservers()
+            }
+        } else {
+            sendIntentToService(AlarmService.ACTION_START_ALARM, alarmId)
+        }
     }
 
     /**
@@ -194,7 +226,13 @@ class AlarmController(
     }
 
     private fun scheduleNextAlarm(alarm: Alarm, showToast: Boolean = false) {
-        val triggerTimeMillis = getTimeOfNextAlarm(alarm)?.timeInMillis ?: return
+        val triggerTimeMillis = getTimeOfNextAlarm(alarm)?.timeInMillis
+        if (triggerTimeMillis == null) {
+            // Nothing left to ring (ended, or its day has passed): drop any stale schedule.
+            context.cancelAlarmClock(alarm)
+            return
+        }
+
         context.setupAlarmClock(alarm = alarm, triggerTimeMillis = triggerTimeMillis)
 
         if (showToast) {

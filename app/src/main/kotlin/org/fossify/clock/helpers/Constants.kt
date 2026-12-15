@@ -54,6 +54,8 @@ const val ALARM_NOTIFICATION_CHANNEL_ID = "Alarm_Channel"
 const val UPCOMING_ALARM_CHANNEL_ID = "Early Alarm Dismissal"
 const val MISSED_ALARM_NOTIFICATION_CHANNEL_ID = "missed_alarm_channel"
 const val MISSED_ALARM_NOTIFICATION_TAG = "missed_alarm_tag"
+const val ALARM_REMINDER_CHANNEL_ID = "alarm_reminder_channel"
+const val ALARM_REMINDER_NOTIFICATION_TAG = "alarm_reminder_tag"
 
 const val OPEN_STOPWATCH_TAB_INTENT_ID = 9993
 const val PICK_AUDIO_FILE_INTENT_ID = 9994
@@ -93,6 +95,14 @@ const val SORT_BY_TIMER_DURATION = 3
 
 const val TODAY_BIT = -1
 const val TOMORROW_BIT = -2
+
+// how an alarm announces itself
+const val RING_MODE_FULL_SCREEN = 0
+const val RING_MODE_NOTIFICATION = 1
+
+// who created an alarm ("" = the user, inside this app)
+const val ALARM_SOURCE_MORROWA = "morrowa"
+const val ALARM_SOURCE_TASKER = "tasker"
 
 // stopwatch shortcut
 const val STOPWATCH_SHORTCUT_ID = "stopwatch_shortcut_id"
@@ -273,38 +283,99 @@ fun getAllTimeZones() = arrayListOf(
     MyTimeZone(89, "GMT+13:00 Tongatapu", "Pacific/Tongatapu")
 )
 
-fun getTimeOfNextAlarm(alarm: Alarm): Calendar? {
-    return getTimeOfNextAlarm(alarm.timeInMinutes, alarm.days)
+/** Longest gap between two occurrences we search through (a yearly gap would be 366 days). */
+private const val MAX_LOOKAHEAD_DAYS = 400
+
+/** "yyyy-MM-dd" -> 20261215, or null when the text is not a real calendar date. */
+fun parseDateKey(date: String): Int? {
+    val match = Regex("""^(\d{4})-(\d{2})-(\d{2})$""").find(date) ?: return null
+    val (year, month, day) = match.destructured.toList().map { it.toInt() }
+    val calendar = Calendar.getInstance().apply {
+        isLenient = false
+        clear()
+        set(year, month - 1, day)
+    }
+    return try {
+        calendar.timeInMillis
+        year * 10000 + month * 100 + day
+    } catch (_: IllegalArgumentException) {
+        null
+    }
 }
 
-fun getTimeOfNextAlarm(alarmTimeInMinutes: Int, days: Int): Calendar? {
-    val nextAlarmTime = Calendar.getInstance().apply {
-        set(Calendar.HOUR_OF_DAY, alarmTimeInMinutes / 60)
-        set(Calendar.MINUTE, alarmTimeInMinutes % 60)
+fun formatDateKey(year: Int, month: Int, day: Int) = "%04d-%02d-%02d".format(year, month, day)
+
+private fun Calendar.dateKey() =
+    get(Calendar.YEAR) * 10000 + (get(Calendar.MONTH) + 1) * 100 + get(Calendar.DAY_OF_MONTH)
+
+private fun Calendar.setDateKey(key: Int) {
+    set(key / 10000, key / 100 % 100 - 1, key % 100)
+}
+
+fun getEndOfDayMillis(now: Calendar = Calendar.getInstance()): Long {
+    return (now.clone() as Calendar).apply {
+        set(Calendar.HOUR_OF_DAY, 23)
+        set(Calendar.MINUTE, 59)
+        set(Calendar.SECOND, 59)
+        set(Calendar.MILLISECOND, 999)
+    }.timeInMillis
+}
+
+/**
+ * The next moment this alarm should ring, or null if it never will again.
+ * Occurrences at or before [Alarm.skipUntil], before [Alarm.startDate] and on/after [Alarm.endDate] are passed over.
+ */
+fun getTimeOfNextAlarm(alarm: Alarm, now: Calendar = Calendar.getInstance()): Calendar? {
+    val candidate = (now.clone() as Calendar).apply {
+        set(Calendar.HOUR_OF_DAY, alarm.timeInMinutes / 60)
+        set(Calendar.MINUTE, alarm.timeInMinutes % 60)
         set(Calendar.SECOND, 0)
         set(Calendar.MILLISECOND, 0)
     }
 
-    return when (days) {
-        TODAY_BIT -> nextAlarmTime // do nothing, alarm is today
-        TOMORROW_BIT -> nextAlarmTime.apply { add(Calendar.DAY_OF_MONTH, 1) }
-        else -> {
-            val now = Calendar.getInstance()
-            repeat(8) {
-                val currentDay = getDayNumber(nextAlarmTime.get(Calendar.DAY_OF_WEEK))
-                if (days.isBitSet(currentDay) && now < nextAlarmTime) {
-                    return nextAlarmTime
-                } else {
-                    nextAlarmTime.add(Calendar.DAY_OF_MONTH, 1)
-                }
-            }
-            null
+    if (alarm.isDated()) {
+        val dateKey = parseDateKey(alarm.date) ?: return null
+        candidate.setDateKey(dateKey)
+        return candidate.takeIf { it > now && it.timeInMillis > alarm.skipUntil }
+    }
+
+    if (!alarm.isRecurring()) {
+        return when (alarm.days) {
+            TODAY_BIT -> candidate // do nothing, alarm is today
+            TOMORROW_BIT -> candidate.apply { add(Calendar.DAY_OF_MONTH, 1) }
+            else -> null
         }
     }
+
+    val startKey = parseDateKey(alarm.startDate)
+    val endKey = parseDateKey(alarm.endDate)
+    if (startKey != null && candidate.dateKey() < startKey) {
+        candidate.setDateKey(startKey)
+    }
+
+    repeat(MAX_LOOKAHEAD_DAYS) {
+        if (endKey != null && candidate.dateKey() >= endKey) {
+            return null
+        }
+
+        val isOnThisDay = if (alarm.isMonthly()) {
+            alarm.monthDays.isBitSet(candidate.get(Calendar.DAY_OF_MONTH) - 1)
+        } else {
+            alarm.days.isBitSet(getDayNumber(candidate.get(Calendar.DAY_OF_WEEK)))
+        }
+
+        if (isOnThisDay && candidate > now && candidate.timeInMillis > alarm.skipUntil) {
+            return candidate
+        }
+
+        candidate.add(Calendar.DAY_OF_MONTH, 1)
+    }
+
+    return null
 }
 
 fun updateNonRecurringAlarmDay(alarm: Alarm) {
-    if (alarm.isRecurring()) return
+    if (alarm.isRecurring() || alarm.isDated()) return
     alarm.days = if (alarm.timeInMinutes > getCurrentDayMinutes()) {
         TODAY_BIT
     } else {

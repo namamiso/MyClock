@@ -32,6 +32,8 @@ app-build-minimumSDK = "26"
 app-build-javaVersion = "VERSION_17"
 app-build-kotlinJVMTarget = "17"
 [libraries]
+#Tests
+junit = { module = "junit:junit", version = "4.13.2" }
 #AndroidX
 androidx-constraintlayout = { module = "androidx.constraintlayout:constraintlayout", version.ref = "androidx-constraintlayout" }
 androidx-preference = { module = "androidx.preference:preference-ktx", version.ref = "androidx-preference" }

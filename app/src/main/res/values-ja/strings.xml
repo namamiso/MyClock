@@ -52,4 +52,5 @@
     <string name="alarm_timed_out">タイムアウトしたアラーム</string>
     <string name="settings_import_data">アラームとタイマーをインポートする</string>
     <string name="settings_export_data">アラームとタイマーをエクスポートする</string>
+    <string name="alarm_reminder_channel">アラームのお知らせ(通知のみ)</string>
 </resources>

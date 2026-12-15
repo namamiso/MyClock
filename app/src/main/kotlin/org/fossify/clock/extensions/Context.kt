@@ -12,6 +12,7 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioManager.STREAM_ALARM
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.text.SpannableString
@@ -48,6 +49,7 @@ import org.fossify.clock.helpers.UPCOMING_ALARM_INTENT_ID
 import org.fossify.clock.helpers.formatTime
 import org.fossify.clock.helpers.getAllTimeZones
 import org.fossify.clock.helpers.getDefaultTimeZoneTitle
+import org.fossify.clock.helpers.RING_MODE_NOTIFICATION
 import org.fossify.clock.helpers.getTimeOfNextAlarm
 import org.fossify.clock.interfaces.TimerDao
 import org.fossify.clock.models.Alarm
@@ -199,6 +201,12 @@ fun Context.setupAlarmClock(alarm: Alarm, triggerTimeMillis: Long) {
             getAlarmIntent(alarm)
         )
 
+        if (alarm.ringMode == RING_MODE_NOTIFICATION) {
+            // A plain notification needs no "dismiss in advance" offer.
+            alarmManager.cancel(getUpcomingAlarmPendingIntent(alarm))
+            return
+        }
+
         // show a notification to allow dismissing the alarm 10 minutes before it actually triggers
         val dismissalTriggerTime =
             if (triggerTimeMillis - System.currentTimeMillis() < 10.minutes.inWholeMilliseconds) {
@@ -220,6 +228,9 @@ fun Context.setupAlarmClock(alarm: Alarm, triggerTimeMillis: Long) {
 
 fun Context.getUpcomingAlarmPendingIntent(alarm: Alarm): PendingIntent {
     val intent = Intent(this, UpcomingAlarmReceiver::class.java).apply {
+        // The data makes this intent distinct per alarm; otherwise scheduling one alarm's
+        // advance notice would replace every other alarm's.
+        data = Uri.parse("upcoming-alarm:${alarm.id}")
         putExtra(ALARM_ID, alarm.id)
     }
 
@@ -387,7 +398,7 @@ fun Context.getClosestEnabledAlarmString(callback: (result: String) -> Unit) {
 
         val now = Calendar.getInstance()
         val nextAlarmList = enabledAlarms
-            .mapNotNull(::getTimeOfNextAlarm)
+            .mapNotNull { getTimeOfNextAlarm(it) }
             .filter { it > now }
 
         val closestAlarmTime = nextAlarmList.minOrNull()

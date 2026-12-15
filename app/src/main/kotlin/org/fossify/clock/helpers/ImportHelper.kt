@@ -16,6 +16,9 @@ class ImportHelper(
     private val timerHelper: TimerHelper,
 ) {
 
+    // Backups written by a newer version may carry fields this version does not know.
+    private val json = Json { ignoreUnknownKeys = true }
+
     enum class ImportResult {
         IMPORT_INCOMPLETE,
         IMPORT_FAIL,
@@ -26,7 +29,7 @@ class ImportHelper(
     fun importData(uri: Uri): ImportResult {
         return try {
             context.contentResolver.openInputStream(uri)?.use { inputStream ->
-                val backup = Json.decodeFromStream<AlarmTimerBackup>(inputStream)
+                val backup = json.decodeFromStream<AlarmTimerBackup>(inputStream)
                 val importedAlarms = insertAlarms(backup.alarms)
                 val importedTimers = insertTimers(backup.timers)
                 when {
@@ -76,6 +79,11 @@ class ImportHelper(
     }
 
     private fun isAlarmAlreadyInserted(alarm: Alarm, existingAlarms: List<Alarm>): Boolean {
+        if (alarm.uuid.isNotEmpty()) {
+            return existingAlarms.any { it.uuid == alarm.uuid }
+        }
+
+        // Backups from before alarms had a uuid: compare what the alarm does instead.
         for (existingAlarm in existingAlarms) {
             if (alarm.timeInMinutes == existingAlarm.timeInMinutes &&
                 alarm.days == existingAlarm.days &&

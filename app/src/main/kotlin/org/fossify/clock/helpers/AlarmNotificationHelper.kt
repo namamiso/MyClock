@@ -87,6 +87,43 @@ class AlarmNotificationHelper(private val context: Context) {
     }
 
     /**
+     * Posts the one-off notification of a "notification only" alarm. It makes the usual
+     * notification sound once; there is nothing to stop or snooze.
+     */
+    fun postReminderNotification(alarm: Alarm) {
+        val channel = NotificationChannel(
+            ALARM_REMINDER_CHANNEL_ID,
+            context.getString(R.string.alarm_reminder_channel),
+            NotificationManager.IMPORTANCE_HIGH
+        )
+        context.notificationManager.createNotificationChannel(channel)
+
+        val contentTitle = alarm.label.ifEmpty {
+            context.getString(org.fossify.commons.R.string.alarm)
+        }
+
+        val contentText = context.getFormattedTime(
+            passedSeconds = alarm.timeInMinutes * 60,
+            showSeconds = false,
+            makeAmPmSmaller = false
+        )
+
+        val notification = NotificationCompat.Builder(context, ALARM_REMINDER_CHANNEL_ID)
+            .setContentTitle(contentTitle)
+            .setContentText(contentText)
+            .setSmallIcon(R.drawable.ic_alarm_vector)
+            .setContentIntent(context.getOpenAlarmTabIntent())
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .build()
+
+        // One notification per alarm, so that several reminders can be shown side by side.
+        context.notificationManager.notify(ALARM_REMINDER_NOTIFICATION_TAG, alarm.id, notification)
+    }
+
+    /**
      * Creates the missed alarm notification channel.
      */
     private fun createMissedAlarmNotificationChannel() {
